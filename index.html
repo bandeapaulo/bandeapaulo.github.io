@@ -379,6 +379,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .cnx .cxtab td:first-child { white-space: nowrap; color: var(--muted); width: 1%; }
 .cnx .cxtab td.num { text-align: right; font-weight: 700; width: 2em; }
 .namewrap .sheet { align-items: center; }
+.trustl[hidden] { display: none; }
 .trustl { display: flex; gap: 10px; align-items: flex-start; width: min(420px, 92vw); text-align: left; font-size: .95rem; line-height: 1.35; cursor: pointer; }
 .trustl input { width: 22px; height: 22px; margin-top: 2px; flex: none; accent-color: var(--accent); }
 .trustl small { color: var(--muted, #7b6b5c); }
@@ -899,16 +900,19 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     try { releaseWake(); } catch {}
     return new Promise((resolve) => {
       app.innerHTML = `<form class="welcome lock" id="lockForm" autocomplete="off">
-        <img class="logo small" src="logo.png" alt="La Bande à Paulo" width="480" height="480">
+        <img class="logo small" id="locklogo" src="logo.png" alt="La Bande à Paulo" width="480" height="480">
         <h1>Gérard et la Bande à Paulo</h1>
         <label class="lockl" for="pw">Mot de passe de la Bande à Paulo</label>
         <div class="lockrow"><input id="pw" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><button type="button" class="btn" id="pweye" aria-label="Afficher le mot de passe">👁</button></div>
         <p class="lockerr" id="pwerr" role="alert"></p>
-        <label class="trustl"><input type="checkbox" id="pwtrust"> <span><b>Tablette de la Bande</b> : ne plus demander le mot de passe sur cet appareil<br><small>À cocher seulement sur les tablettes du groupe, jamais sur un téléphone personnel.</small></span></label>
+        <label class="trustl" id="trustrow" hidden><input type="checkbox" id="pwtrust"> <span><b>Tablette de la Bande</b> : ne plus demander le mot de passe sur cet appareil<br><small>À cocher seulement sur les tablettes du groupe, jamais sur un téléphone personnel.</small></span></label>
         <button class="btn primary go" type="submit" id="pwgo">Entrer</button>
         <p class="help">Le mot de passe est demandé à chaque ouverture de l’appli.</p>
       </form>`;
       const f = document.getElementById("lockForm"), inp = document.getElementById("pw"), err = document.getElementById("pwerr");
+      // Case « Tablette de la Bande » cachée : elle n'apparaît qu'après 5 touches rapides sur le logo (geste réservé au responsable).
+      let taps = 0, tapT = null;
+      document.getElementById("locklogo").onclick = () => { clearTimeout(tapT); tapT = setTimeout(() => { taps = 0; }, 3000); if (++taps >= 5) { document.getElementById("trustrow").hidden = false; taps = 0; } };
       document.getElementById("pweye").onclick = () => { inp.type = inp.type === "password" ? "text" : "password"; inp.focus(); };
       setTimeout(() => inp.focus(), 100);
       f.addEventListener("submit", async (e) => {
@@ -3117,7 +3121,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v122";
+  const APP_VER = "grilles-paulo-v123";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
