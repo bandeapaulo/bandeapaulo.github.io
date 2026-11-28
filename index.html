@@ -923,7 +923,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
           const raw = await deriveKey(pw, env.salt, env.iter || 150000);
           const plain = await decryptEnv(env, raw);
           memKey = { salt: env.salt, k: b64e(raw) };
-          if (document.getElementById("pwtrust")?.checked) { setTrust(true); S.entered = true; }
+          if (document.getElementById("pwtrust")?.checked) { setTrust(true); S.entered = true; setTimeout(() => { try { concertConnect(); } catch {} }, 1500); }
           resolve(plain);
         } catch { err.textContent = "Mot de passe incorrect. Réessayez."; go.disabled = false; inp.select(); }
       });
@@ -3121,7 +3121,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v123";
+  const APP_VER = "grilles-paulo-v124";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
@@ -3228,7 +3228,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     const close = () => { wrap.remove(); render(); };
     wrap.querySelector("#ccclose").onclick = close;
     wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
-    wrap.querySelector("#ccoff")?.addEventListener("click", () => { if (concertRole() === "chef") chefPost("libre"); LS.set("bap-concert", null); concertConnect(); toast("Mode concert terminé."); close(); });
+    wrap.querySelector("#ccoff")?.addEventListener("click", () => { if (concertRole() === "chef") chefPost("libre"); LS.set("bap-concert", null); LS.set("bap-autofollow", null); concertConnect(); toast("Mode concert terminé."); close(); });
     wrap.querySelectorAll("[data-cc]").forEach((b) => b.onclick = async () => {
       if (!(await askConcertCode())) return;
       if (b.dataset.cc === "chef") {
@@ -3239,7 +3239,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
           if (!(await chefPost("chef"))) { toast("Pas de connexion : la direction du concert n’a pas pu être prise.", 6000); return; }
         }
       } else if (concertRole() === "chef") chefPost("libre");
-      LS.set("bap-concert", b.dataset.cc); CC.sent = null; if (b.dataset.cc === "chef") LS.set("bap-chef-since", Date.now()); concertConnect();
+      LS.set("bap-concert", b.dataset.cc); LS.set("bap-autofollow", null); CC.sent = null; if (b.dataset.cc === "chef") LS.set("bap-chef-since", Date.now()); concertConnect();
       toast(b.dataset.cc === "chef" ? "Vous dirigez : ouvrez un morceau, il part sur les tablettes." : "Vous suivez le concert : votre tablette changera de morceau toute seule.", 4500);
       close();
     });
@@ -3248,6 +3248,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   const CONCERT_HASH = "2eb551c1b8b711e45489678805c57101871a6ab6a5a305e18ef36e25ca6a1ac7";
   async function sha256hex(s) { const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)); return [...new Uint8Array(h)].map((x) => x.toString(16).padStart(2, "0")).join(""); }
   function askConcertCode() {
+    if (isTrusted()) return Promise.resolve(true); // tablettes de la Bande : pas de code
     return new Promise((resolve) => {
       const w = document.createElement("div");
       w.className = "sheet-wrap"; w.style.zIndex = 40;
@@ -3323,7 +3324,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   }
   function chefDemote(h) {
     if (concertRole() !== "chef") return;
-    LS.set("bap-concert", "suit"); CC.sent = null; concertConnect();
+    LS.set("bap-concert", "suit"); CC.sent = null; if (isTrusted() && h && h.dev) LS.set("bap-autofollow", h.dev); concertConnect();
     toast(`🎤 ${h && h.name ? h.name : "Quelqu’un d’autre"} dirige maintenant le concert : vous le suivez.`, 7000);
     if (!document.querySelector(".sheet-wrap")) render();
   }
@@ -3333,10 +3334,34 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     if (h && h.dev !== devId()) chefDemote(h);
     else chefPost(h ? "vie" : "chef");
   }
+  // Tablettes de la Bande : dès qu’un autre appareil prend la direction, elles passent toutes seules en
+  // « Je suis le concert » ; quand celui qui dirige quitte le mode concert, elles en sortent aussi.
+  function autoFollow(h) {
+    if (!isTrusted() || !h || h.dev === devId()) return;
+    if (concertRole() === "suit") { if (LS.get("bap-autofollow", null)) LS.set("bap-autofollow", h.dev); return; }
+    if (concertRole() === "chef") return chefDemote(h);
+    LS.set("bap-concert", "suit"); LS.set("bap-autofollow", h.dev); CC.sent = null; concertConnect();
+    toast(`🎤 ${h.name || "Quelqu’un"} dirige le concert : cette tablette le suit.`, 6000);
+    if (!document.querySelector(".sheet-wrap")) render();
+  }
+  function autoUnfollow(dev) {
+    if (concertRole() !== "suit" || !dev || LS.get("bap-autofollow", null) !== dev) return;
+    LS.set("bap-concert", null); LS.set("bap-autofollow", null); concertConnect();
+    toast("🎤 Fin du concert.", 4000);
+    if (!document.querySelector(".sheet-wrap")) render();
+  }
+  function trustedWatch() {
+    if (CH.es) { CH.es.close(); CH.es = null; }
+    chefState().then((h) => { if (h) autoFollow(h); }).catch(() => {});
+    if (typeof EventSource === "undefined") return;
+    const es = new EventSource(`${NTFY_URL}${CHEF_TOPIC}/sse`); CH.es = es;
+    es.onmessage = (e) => { try { const m = JSON.parse(e.data); if (m.event !== "message") return; const [kind, dev, name] = String(m.message || "").split("|"); if (kind === "chef") autoFollow({ dev, name }); else if (kind === "libre") autoUnfollow(dev); } catch {} };
+  }
+  setInterval(() => { if (isTrusted() && concertRole() !== "chef" && document.visibilityState === "visible" && (!CH.es || CH.es.readyState === 2)) trustedWatch(); }, 8000);
   function chefWatch() {
     if (CH.es) { CH.es.close(); CH.es = null; }
     clearInterval(CH.beat); CH.beat = null;
-    if (concertRole() !== "chef") return;
+    if (concertRole() !== "chef") { if (isTrusted()) trustedWatch(); return; }
     chefCheck();
     CH.beat = setInterval(() => chefPost("vie"), 120000);
     if (typeof EventSource === "undefined") return;
