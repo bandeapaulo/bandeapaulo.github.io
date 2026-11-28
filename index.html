@@ -3103,7 +3103,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v119";
+  const APP_VER = "grilles-paulo-v120";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
@@ -3862,8 +3862,13 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   }
 
   async function requestWake() { try { if (!wake && navigator.wakeLock) { wake = await navigator.wakeLock.request("screen"); wake.addEventListener?.("release", () => { wake = null; }); } } catch { wake = null; } }
-  function releaseWake() { try { wake?.release(); } catch {} wake = null; }
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && current()) requestWake(); });
+  // L'écran reste allumé tant que l'appli est ouverte (sur toutes les pages, pas seulement sur une grille).
+  // releaseWake ne coupe plus rien : la veille revient seulement quand on quitte l'appli ou qu'on la met en arrière-plan.
+  function releaseWake() {}
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") requestWake(); });
+  ["pointerdown", "keydown"].forEach((ev) => document.addEventListener(ev, () => { if (!wake) requestWake(); }, { passive: true }));
+  setInterval(() => { if (!wake && document.visibilityState === "visible") requestWake(); }, 30000);
+  requestWake();
 
   load();
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
