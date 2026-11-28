@@ -3103,7 +3103,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v120";
+  const APP_VER = "grilles-paulo-v121";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
@@ -3375,10 +3375,23 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     const payload = `${s.id}|${offOf(s)}|${S.voiceSel[s.id] || ""}`;
     if (CC.sent === payload) return;
     CC.sent = payload; CC.ok = false; updatePill();
-    try {
-      const r = await fetch(NTFY_URL, { method: "POST", body: JSON.stringify({ topic: CONCERT_TOPIC, message: payload, title: `${s.code || ""} ${s.title}`.trim(), priority: 1 }), headers: { "Content-Type": "application/json" } });
-      CC.ok = r.ok; if (!r.ok) CC.sent = null;
-    } catch { CC.ok = false; CC.sent = null; toast("Concert : pas de connexion, le morceau n’a pas été envoyé. Réessayez en le rouvrant.", 5000); }
+    // Le réseau de la salle (ou le serveur ntfy) peut rater un envoi : on réessaie tout seul plusieurs fois
+    // (avec une limite de temps par essai) avant de prévenir. On abandonne si un autre morceau a été lancé entre-temps.
+    const body = JSON.stringify({ topic: CONCERT_TOPIC, message: payload, title: `${s.code || ""} ${s.title}`.trim(), priority: 1 });
+    const waits = [0, 1000, 2500, 5000, 8000];
+    for (let i = 0; i < waits.length; i++) {
+      if (waits[i]) await new Promise((r) => setTimeout(r, waits[i]));
+      if (CC.sent !== payload) return;
+      try {
+        const ctl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const to = ctl && setTimeout(() => ctl.abort(), 6000);
+        const r = await fetch(NTFY_URL, { method: "POST", body, headers: { "Content-Type": "application/json" }, signal: ctl?.signal });
+        clearTimeout(to);
+        if (r.ok) { CC.ok = true; updatePill(); return; }
+      } catch {}
+      if (i === 1) toast("Concert : envoi difficile, nouvel essai…", 2500);
+    }
+    if (CC.sent === payload) { CC.ok = false; CC.sent = null; toast("Concert : le morceau n’a pas pu être envoyé (pas de connexion). Rouvrez-le pour réessayer.", 6000); }
     updatePill();
   }
   function updatePill() {
