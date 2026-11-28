@@ -409,6 +409,14 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .ccpill i { width: 10px; height: 10px; border-radius: 50%; background: #c98a00; }
 .ccpill.ok i { background: #1f8a3b; }
 .ccpill.ok { border-color: #1f8a3b; color: #1f6a30; }
+.ccacks { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: .8rem; margin-left: 6px; }
+.ccacks b { padding: 2px 8px; border-radius: 999px; background: #c98a00; color: #fff; }
+.ccacks b.all { background: #1f8a3b; }
+.ccacks .ak { padding: 2px 7px; border-radius: 999px; border: 1px solid var(--hair); white-space: nowrap; }
+.ccacks .ak.ok { border-color: #1f8a3b; color: #1f6a30; background: #e8f5ec; }
+.ccacks .ak.no { border-color: #c98a00; color: #8a5d00; background: #fff4dc; }
+.ccacks .ak.none { opacity: .7; }
+.ccacks.float { position: fixed; left: 8px; bottom: 8px; z-index: 30; margin: 0; padding: 4px 6px; border-radius: 999px; background: color-mix(in srgb, var(--bg, #fff) 88%, transparent); box-shadow: 0 1px 6px rgba(0,0,0,.18); }
 @media (max-width: 1250px) { .song > .bar .ccpill .lab { display: none; } }
 @media (max-width: 600px) { .song > .bar .ccpill { padding: 0 8px; min-height: 38px; font-size: 0; gap: 0; flex: none; } .song > .bar .ccpill i { width: 12px; height: 12px; } }
 .sec .name .times { display: block; font-size: .7em; color: var(--edit, #b25e00); font-style: normal; margin-top: 2px; }
@@ -3121,7 +3129,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v124";
+  const APP_VER = "grilles-paulo-v125";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
@@ -3228,7 +3236,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     const close = () => { wrap.remove(); render(); };
     wrap.querySelector("#ccclose").onclick = close;
     wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
-    wrap.querySelector("#ccoff")?.addEventListener("click", () => { if (concertRole() === "chef") chefPost("libre"); LS.set("bap-concert", null); LS.set("bap-autofollow", null); concertConnect(); toast("Mode concert terminé."); close(); });
+    wrap.querySelector("#ccoff")?.addEventListener("click", () => { if (concertRole() === "chef") chefPost("libre"); else ackPost("bye"); LS.set("bap-concert", null); LS.set("bap-autofollow", null); concertConnect(); toast("Mode concert terminé."); close(); });
     wrap.querySelectorAll("[data-cc]").forEach((b) => b.onclick = async () => {
       if (!(await askConcertCode())) return;
       if (b.dataset.cc === "chef") {
@@ -3346,7 +3354,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   }
   function autoUnfollow(dev) {
     if (concertRole() !== "suit" || !dev || LS.get("bap-autofollow", null) !== dev) return;
-    LS.set("bap-concert", null); LS.set("bap-autofollow", null); concertConnect();
+    ackPost("bye"); LS.set("bap-concert", null); LS.set("bap-autofollow", null); concertConnect();
     toast("🎤 Fin du concert.", 4000);
     if (!document.querySelector(".sheet-wrap")) render();
   }
@@ -3402,8 +3410,55 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     if (netToken()) publishZip();
     else toast("Validé ✓ — touchez « Mettre en ligne » pour l’envoyer aux tablettes.", 6000);
   }
+  // Accusés de réception : chaque tablette qui suit dit « j'ai bien le morceau X à l'écran » ;
+  // sur l'appareil qui dirige, une pastille par tablette : ✓ (bon morceau) ou … (pas encore).
+  const ACK_TOPIC = NTFY_TOPIC + "-concert-ack", ACK_ALIVE = 150;
+  const AK = { es: null, peers: {}, acked: null, beat: null };
+  async function ackPost(kind, sid) {
+    try { await fetch(NTFY_URL, { method: "POST", body: JSON.stringify({ topic: ACK_TOPIC, message: `${kind}|${sid || ""}|${devId()}|${myName() || "?"}`, priority: 1 }), headers: { "Content-Type": "application/json" } }); return true; } catch { return false; }
+  }
+  function ackMine(s) { // côté musicien : la grille ou les paroles du morceau lancé sont affichées
+    if (concertRole() !== "suit" || !s || !CC.last) return;
+    const sid = CC.last.split("|")[0]; if (s.id !== sid || AK.acked === CC.last) return;
+    AK.acked = CC.last;
+    ackPost("ack", sid).then((ok) => { if (!ok) setTimeout(() => { AK.acked = null; const c = current(); if (c) ackMine(c); }, 4000); });
+  }
+  function ackFollowerBeat() {
+    clearInterval(AK.beat); AK.beat = null;
+    if (concertRole() !== "suit") return;
+    const send = () => { const c = current(); ackPost(c && CC.last && c.id === CC.last.split("|")[0] ? "ack" : "here", c ? c.id : ""); };
+    send(); AK.beat = setInterval(() => { if (document.visibilityState === "visible") send(); }, 60000);
+  }
+  function ackApply(m) {
+    const [kind, sid, dev, name] = String(m.message || "").split("|");
+    if (!dev || dev === devId()) return;
+    if (kind === "bye") delete AK.peers[dev];
+    else AK.peers[dev] = { name: name || "?", sid: kind === "ack" || kind === "here" ? sid : "", ack: kind === "ack", t: m.time || Date.now() / 1000 };
+  }
+  function ackWatch() {
+    if (AK.es) { AK.es.close(); AK.es = null; }
+    if (concertRole() !== "chef" || typeof EventSource === "undefined") { renderAcks(); return; }
+    const es = new EventSource(`${NTFY_URL}${ACK_TOPIC}/sse?since=${Math.floor(Date.now() / 1000) - ACK_ALIVE}`); AK.es = es;
+    es.onmessage = (e) => { try { const m = JSON.parse(e.data); if (m.event === "message") { ackApply(m); renderAcks(); } } catch {} };
+  }
+  function renderAcks() {
+    document.getElementById("ccacks")?.remove();
+    if (concertRole() !== "chef") return;
+    const pill = document.getElementById("ccpill");
+    const float = !pill || !pill.offsetParent; // plein écran : petite pastille dans le coin
+    const place = (box) => { if (float) { box.classList.add("float"); document.body.append(box); } else pill.after(box); };
+    const now = Date.now() / 1000, sid = (CC.sent || "").split("|")[0];
+    const peers = Object.values(AK.peers).filter((x) => now - x.t < ACK_ALIVE).sort((a, b) => a.name.localeCompare(b.name));
+    const box = document.createElement("span"); box.id = "ccacks"; box.className = "ccacks";
+    if (!peers.length) { box.innerHTML = `<span class="ak none">🎤 aucune tablette ne suit</span>`; place(box); return; }
+    const okN = peers.filter((x) => sid && x.sid === sid).length;
+    box.innerHTML = `<b class="${okN === peers.length ? "all" : ""}">${okN === peers.length ? "✓ " : ""}${okN}/${peers.length}</b>` +
+      peers.map((x) => `<span class="ak ${sid && x.sid === sid ? "ok" : "no"}">${sid && x.sid === sid ? "✓" : "…"} ${esc(x.name)}</span>`).join("");
+    place(box);
+  }
+  setInterval(() => { if (concertRole() === "chef") { renderAcks(); if (!AK.es || AK.es.readyState === 2) ackWatch(); } }, 5000);
   function concertConnect() {
-    autoValConnect(); chefWatch(); editConnect();
+    autoValConnect(); chefWatch(); editConnect(); ackWatch(); ackFollowerBeat();
     if (CC.es) { CC.es.close(); CC.es = null; }
     CC.ok = false;
     if (concertRole() !== "suit" || typeof EventSource === "undefined") { updatePill(); return; }
@@ -3417,7 +3472,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   async function concertSend(s) {
     const payload = `${s.id}|${offOf(s)}|${S.voiceSel[s.id] || ""}`;
     if (CC.sent === payload) return;
-    CC.sent = payload; CC.ok = false; updatePill();
+    CC.sent = payload; CC.ok = false; updatePill(); renderAcks();
     // Le réseau de la salle (ou le serveur ntfy) peut rater un envoi : on réessaie tout seul plusieurs fois
     // (avec une limite de temps par essai) avant de prévenir. On abandonne si un autre morceau a été lancé entre-temps.
     const body = JSON.stringify({ topic: CONCERT_TOPIC, message: payload, title: `${s.code || ""} ${s.title}`.trim(), priority: 1 });
@@ -3453,6 +3508,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
       updatePill();
     }
     if (role === "chef" && s) concertSend(s);
+    if (role === "chef") renderAcks();
+    if (role === "suit" && s) ackMine(s);
   }
   // Filet de sécurité en concert : une connexion peut se couper sans prévenir (réseau de salle, écran resté
   // en plein écran sans jamais quitter l’appli…). Toutes les 8 s on vérifie et on rattrape le dernier morceau lancé.
