@@ -379,6 +379,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .cnx .cxtab td:first-child { white-space: nowrap; color: var(--muted); width: 1%; }
 .cnx .cxtab td.num { text-align: right; font-weight: 700; width: 2em; }
 .namewrap .sheet { align-items: center; }
+.trustl { display: flex; gap: 10px; align-items: flex-start; width: min(420px, 92vw); text-align: left; font-size: .95rem; line-height: 1.35; cursor: pointer; }
+.trustl input { width: 22px; height: 22px; margin-top: 2px; flex: none; accent-color: var(--accent); }
+.trustl small { color: var(--muted, #7b6b5c); }
+.trustoff { margin-top: 18px; font-size: .85rem; opacity: .8; background: none; border: 0; color: inherit; }
 .lockerr { min-height: 1.4em; margin: 0; color: var(--warn); font-weight: 600; }
 .song.lyr.focus > .bar, .song.lyr.focus > .top { display: none; }
 .song.focus > .bar, .song.focus > .head, .song.focus > .notes, .song.focus > .editbanner { display: none; }
@@ -780,7 +784,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // ---------- state ----------
   const S = {
     serverText: "", data: null, dirty: false, readOnly: false, localOnly: false,
-    entered: (() => { try { return sessionStorage.getItem("bap-entered") === "1"; } catch { return false; } })(),
+    entered: (() => { try { return sessionStorage.getItem("bap-entered") === "1" || !!localStorage.getItem("bap-trust"); } catch { return false; } })(),
     editing: false, sel: null, offsets: LS.get("bap-offsets", {}), spells: LS.get("bap-spells", {}),
   };
   const app = document.getElementById("app");
@@ -849,8 +853,12 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // ---------- mot de passe et chiffrement ----------
   // songs.json est chiffré (AES-GCM, clé tirée du mot de passe par PBKDF2). Chaque appareil garde la clé
   // Le mot de passe est demandé à CHAQUE ouverture de l’appli : la clé reste seulement en mémoire,
-  // jamais enregistrée sur l’appareil.
+  // jamais enregistrée sur l’appareil… sauf sur les tablettes du groupe : en cochant « Tablette de la Bande »,
+  // la clé (jamais le mot de passe) est gardée sur CET appareil, et l’appli s’ouvre directement.
   let memKey = null;
+  const trustKey = () => { try { return JSON.parse(localStorage.getItem("bap-trust") || "null"); } catch { return null; } };
+  const isTrusted = () => !!trustKey();
+  function setTrust(on) { try { if (on && memKey) localStorage.setItem("bap-trust", JSON.stringify(memKey)); else localStorage.removeItem("bap-trust"); } catch {} }
   try { localStorage.removeItem("bap-key"); localStorage.removeItem("bap-opens"); } catch {}
   const normPw = (p) => p.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const b64e = (buf) => { const b = new Uint8Array(buf); let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(s); };
@@ -878,11 +886,13 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     try { const o = JSON.parse(text); if (isEnv(o)) env = o; } catch {}
     S.serverEnv = env;
     if (!env) return text;
-    const k = memKey;
-    if (k && k.salt === env.salt) {
-      try { return await decryptEnv(env, b64d(k.k)); } catch {}
+    for (const k of [memKey, trustKey()]) {
+      if (k && k.salt === env.salt) {
+        try { const plain = await decryptEnv(env, b64d(k.k)); memKey = k; return plain; } catch {}
+      }
     }
     memKey = null;
+    if (isTrusted()) setTrust(false); // le mot de passe a changé : on le redemande une fois
     return askPassword(env);
   }
   function askPassword(env) {
@@ -894,6 +904,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
         <label class="lockl" for="pw">Mot de passe de la Bande à Paulo</label>
         <div class="lockrow"><input id="pw" type="password" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><button type="button" class="btn" id="pweye" aria-label="Afficher le mot de passe">👁</button></div>
         <p class="lockerr" id="pwerr" role="alert"></p>
+        <label class="trustl"><input type="checkbox" id="pwtrust"> <span><b>Tablette de la Bande</b> : ne plus demander le mot de passe sur cet appareil<br><small>À cocher seulement sur les tablettes du groupe, jamais sur un téléphone personnel.</small></span></label>
         <button class="btn primary go" type="submit" id="pwgo">Entrer</button>
         <p class="help">Le mot de passe est demandé à chaque ouverture de l’appli.</p>
       </form>`;
@@ -908,6 +919,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
           const raw = await deriveKey(pw, env.salt, env.iter || 150000);
           const plain = await decryptEnv(env, raw);
           memKey = { salt: env.salt, k: b64e(raw) };
+          if (document.getElementById("pwtrust")?.checked) { setTrust(true); S.entered = true; }
           resolve(plain);
         } catch { err.textContent = "Mot de passe incorrect. Réessayez."; go.disabled = false; inp.select(); }
       });
@@ -1162,6 +1174,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
       <div class="adminrow"><button class="btn${netToken() ? "" : " primary"}" id="netcfg">${netToken() ? "✓ Mise en ligne automatique activée" : "Activer la mise en ligne automatique"}</button><button class="btn" id="pubHome">Mettre en ligne maintenant</button><button class="btn" id="export">Exporter songs.json</button><button class="btn primary" id="cnx">👥 Connexions</button><button class="btn" id="unadmin">Quitter le mode responsable</button></div>` : `<div><a class="adminlink" href="#admin">Espace responsable</a></div>`}
       <p class="help offstate" id="offstate"></p>
       <p class="help">Prénom sur cet appareil : <button class="linkbtn" id="chname">${esc(LS.get("bap-name", "") || "—")} — changer</button></p>
+      ${isTrusted() ? `<p class="help">🔓 Tablette de la Bande : pas de mot de passe sur cet appareil — <button class="linkbtn" id="trustoff">redemander le mot de passe</button></p>` : ""}
     </div>`;
     if (document.getElementById("netcfg")) document.getElementById("netcfg").onclick = openNetlify;
     document.getElementById("concert").onclick = openConcert;
@@ -1197,6 +1210,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     if (document.getElementById("cnx")) document.getElementById("cnx").onclick = openConnexions;
     offlineState().then((st) => { const el = document.getElementById("offstate"); if (el) el.innerHTML = st; });
     document.getElementById("chname").onclick = async () => { if (await askFirstName(true)) { cnxRecord(); render(); } };
+    const tOff = document.getElementById("trustoff"); if (tOff) tOff.onclick = () => { setTrust(false); toast("Le mot de passe sera redemandé à la prochaine ouverture.", 4000); render(); };
   }
   function folderSongs() {
     const g = groups().find((x) => x.name === S.nav.group) || groups()[0];
@@ -3103,7 +3117,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v121";
+  const APP_VER = "grilles-paulo-v122";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
