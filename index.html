@@ -1221,7 +1221,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     if (document.getElementById("unadmin")) document.getElementById("unadmin").onclick = () => { LS.set("bap-admin", false); restoreBase(); render(); };
     if (document.getElementById("cnx")) document.getElementById("cnx").onclick = openConnexions;
     offlineState().then((st) => { const el = document.getElementById("offstate"); if (el) el.innerHTML = st; });
-    document.getElementById("chname").onclick = async () => { if (await askFirstName(true)) { cnxRecord(); render(); } };
+    document.getElementById("chname").onclick = async () => { if (await askFirstName(true)) { cnxRecord(true); render(); } };
     const tOff = document.getElementById("trustoff"); if (tOff) tOff.onclick = () => { setTrust(false); toast("Le mot de passe sera redemandé à la prochaine ouverture.", 4000); render(); };
   }
   function folderSongs() {
@@ -3129,7 +3129,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v126";
+  const APP_VER = "grilles-paulo-v127";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
@@ -3371,7 +3371,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     clearInterval(CH.beat); CH.beat = null;
     if (concertRole() !== "chef") { if (isTrusted()) trustedWatch(); return; }
     chefCheck();
-    CH.beat = setInterval(() => chefPost("vie"), 120000);
+    CH.beat = setInterval(() => chefPost("vie"), 360000);
     if (typeof EventSource === "undefined") return;
     const es = new EventSource(`${NTFY_URL}${CHEF_TOPIC}/sse`); CH.es = es;
     es.onmessage = (e) => { try { const m = JSON.parse(e.data); if (m.event !== "message") return; const [kind, dev, name] = String(m.message || "").split("|"); if (kind === "chef" && dev !== devId()) chefDemote({ dev, name }); } catch {} };
@@ -3412,10 +3412,23 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   }
   // Accusés de réception : chaque tablette qui suit dit « j'ai bien le morceau X à l'écran » ;
   // sur l'appareil qui dirige, une pastille par tablette : ✓ (bon morceau) ou … (pas encore).
-  const ACK_TOPIC = NTFY_TOPIC + "-concert-ack", ACK_ALIVE = 600;
+  const ACK_TOPIC = NTFY_TOPIC + "-concert-ack", ACK_ALIVE = 1800;
+  // Le service gratuit (ntfy.sh) accepte 250 envois par jour et par connexion internet (toutes les tablettes
+  // d’une même box ou d’un même partage de connexion comptent ensemble) : chaque envoi compte.
+  let quotaHit = false;
+  async function quotaCheck(r) {
+    if (!r || r.status !== 429) return false;
+    let body = ""; try { body = await r.clone().text(); } catch {}
+    if (/daily|quota|42908/i.test(body) && !quotaHit) {
+      quotaHit = true;
+      toast("⚠️ Le service gratuit qui transmet les morceaux a atteint sa limite du jour (250 envois) sur cette connexion internet. Passez les appareils sur une autre connexion (partage de connexion d’un téléphone) ou attendez demain : chacun peut ouvrir les morceaux à la main.", 15000);
+    }
+    return true;
+  }
   const AK = { es: null, peers: {}, acked: null, beat: null };
   async function ackPost(kind, sid) {
-    try { const r = await fetch(NTFY_URL, { method: "POST", body: JSON.stringify({ topic: ACK_TOPIC, message: `${kind}|${sid || ""}|${devId()}|${myName() || "?"}`, priority: 1 }), headers: { "Content-Type": "application/json" } }); return r.ok; } catch { return false; }
+    if (quotaHit) return true; // inutile d’insister
+    try { const r = await fetch(NTFY_URL, { method: "POST", body: JSON.stringify({ topic: ACK_TOPIC, message: `${kind}|${sid || ""}|${devId()}|${myName() || "?"}`, priority: 1 }), headers: { "Content-Type": "application/json" } }); if (await quotaCheck(r)) return true; return r.ok; } catch { return false; }
   }
   function ackMine(s) { // côté musicien : la grille ou les paroles du morceau lancé sont affichées
     if (concertRole() !== "suit" || !s || !CC.last) return;
@@ -3426,8 +3439,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   function ackFollowerBeat() {
     clearInterval(AK.beat); AK.beat = null;
     if (concertRole() !== "suit") return;
-    const send = () => { const c = current(); ackPost(c && CC.last && c.id === CC.last.split("|")[0] ? "ack" : "here", c ? c.id : ""); };
-    send(); AK.beat = setInterval(() => { if (document.visibilityState === "visible") send(); }, 120000);
+    // Un seul « je suis là » en arrivant (au plus toutes les 10 min) ; ensuite seulement un accusé par morceau.
+    if (Date.now() - (LS.get("bap-ack-here", 0) || 0) < 600000) return;
+    LS.set("bap-ack-here", Date.now());
+    const c = current(); ackPost(c && CC.last && c.id === CC.last.split("|")[0] ? "ack" : "here", c ? c.id : "");
   }
   function ackApply(m) {
     const [kind, sid, dev, name] = String(m.message || "").split("|");
@@ -3486,6 +3501,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
         const r = await fetch(NTFY_URL, { method: "POST", body, headers: { "Content-Type": "application/json" }, signal: ctl?.signal });
         clearTimeout(to);
         if (r.ok) { CC.ok = true; updatePill(); return; }
+        if (r.status === 429 && (await quotaCheck(r)) && quotaHit) { CC.ok = false; CC.sent = null; updatePill(); return; }
         if (r.status === 429) { const ra = parseInt(r.headers.get("Retry-After") || "0", 10); if (ra > 0 && ra < 30) await new Promise((res) => setTimeout(res, ra * 1000)); }
       } catch {}
       if (i === 1) toast("Concert : envoi difficile, nouvel essai…", 2500);
@@ -3700,8 +3716,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     LS.set("bap-cnx", cnxPrune(all, 400));
     return LS.get("bap-cnx", {});
   }
-  async function cnxRecord() {
-    if (cnxBusy || !memKey) return; cnxBusy = true;
+  async function cnxRecord(force) {
+    if (cnxBusy || !memKey) return;
+    if (!force && LS.get("bap-cnx-pub", "") === dayStr()) return; // déjà signalé aujourd’hui : on économise les envois
+    cnxBusy = true;
     try {
       const me = devId(), today = dayStr();
       const all = await cnxFetch();
@@ -3714,7 +3732,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
         const send = cnxPrune(all, span); send[me] = all[me];
         const msg = await cnxSeal(send);
         if (!msg) break;
-        if (msg.length < 3800 || span === 10) { await fetch(NTFY_URL, { method: "POST", body: JSON.stringify({ topic: CNX_TOPIC(), message: msg, priority: 1 }), headers: { "Content-Type": "application/json" } }); break; }
+        if (msg.length < 3800 || span === 10) { LS.set("bap-cnx-pub", today); await fetch(NTFY_URL, { method: "POST", body: JSON.stringify({ topic: CNX_TOPIC(), message: msg, priority: 1 }), headers: { "Content-Type": "application/json" } }); break; }
       }
     } catch {} finally { cnxBusy = false; }
   }
