@@ -1149,7 +1149,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   }
   // Tablette d’un musicien : une proposition restée sans réponse plus de 10 h est renvoyée (une fois toutes les 10 h).
   async function resendStale() {
-    if (isAdmin() || !S.data || !navigator.onLine) return;
+    if (isAdmin() || !S.data || !navigator.onLine || concertRole()) return; // pendant un concert : on garde les envois pour les morceaux
     const now = Date.now(), list = pendingList(); let changed = false;
     for (const p of list) {
       const srv = S.serverMap && S.serverMap[p.id];
@@ -3129,7 +3129,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v127";
+  const APP_VER = "grilles-paulo-v128";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
@@ -3236,7 +3236,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     const close = () => { wrap.remove(); render(); };
     wrap.querySelector("#ccclose").onclick = close;
     wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
-    wrap.querySelector("#ccoff")?.addEventListener("click", () => { if (concertRole() === "chef") chefPost("libre"); else ackPost("bye"); LS.set("bap-concert", null); LS.set("bap-autofollow", null); concertConnect(); toast("Mode concert terminé."); close(); });
+    wrap.querySelector("#ccoff")?.addEventListener("click", () => { if (concertRole() === "chef") chefPost("libre"); else if (ACKS_ON) ackPost("bye"); LS.set("bap-concert", null); LS.set("bap-autofollow", null); concertConnect(); toast("Mode concert terminé."); close(); });
     wrap.querySelectorAll("[data-cc]").forEach((b) => b.onclick = async () => {
       if (!(await askConcertCode())) return;
       if (b.dataset.cc === "chef") {
@@ -3314,6 +3314,13 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     if (!r.ok) throw new Error(r.status);
     let h = null;
     (await r.text()).trim().split("\n").forEach((l) => { try { const m = JSON.parse(l); if (m.event === "message") h = chefApply(h, m); } catch {} });
+    if (h) { // dernier morceau envoyé = preuve que celui qui dirige est toujours là (une simple lecture, pas un envoi)
+      try {
+        const c = await fetch(`${NTFY_URL}${CONCERT_TOPIC}/json?poll=1&since=${CHEF_TTL}s`, { cache: "no-store" });
+        const ms = (await c.text()).trim().split("\n").map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((m) => m && m.event === "message");
+        if (ms.length) h.t = Math.max(h.t, ms[ms.length - 1].time || 0);
+      } catch {}
+    }
     return h && Date.now() / 1000 - h.t < CHEF_TTL ? h : null;
   }
   function confirmTakeover(h) {
@@ -3354,7 +3361,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   }
   function autoUnfollow(dev) {
     if (concertRole() !== "suit" || !dev || LS.get("bap-autofollow", null) !== dev) return;
-    ackPost("bye"); LS.set("bap-concert", null); LS.set("bap-autofollow", null); concertConnect();
+    if (ACKS_ON) ackPost("bye"); LS.set("bap-concert", null); LS.set("bap-autofollow", null); concertConnect();
     toast("🎤 Fin du concert.", 4000);
     if (!document.querySelector(".sheet-wrap")) render();
   }
@@ -3371,7 +3378,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     clearInterval(CH.beat); CH.beat = null;
     if (concertRole() !== "chef") { if (isTrusted()) trustedWatch(); return; }
     chefCheck();
-    CH.beat = setInterval(() => chefPost("vie"), 360000);
+    // (plus de signe de vie périodique : économie d’envois ; le dernier morceau lancé suffit à montrer que le concert est dirigé)
     if (typeof EventSource === "undefined") return;
     const es = new EventSource(`${NTFY_URL}${CHEF_TOPIC}/sse`); CH.es = es;
     es.onmessage = (e) => { try { const m = JSON.parse(e.data); if (m.event !== "message") return; const [kind, dev, name] = String(m.message || "").split("|"); if (kind === "chef" && dev !== devId()) chefDemote({ dev, name }); } catch {} };
@@ -3430,15 +3437,17 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     if (quotaHit) return true; // inutile d’insister
     try { const r = await fetch(NTFY_URL, { method: "POST", body: JSON.stringify({ topic: ACK_TOPIC, message: `${kind}|${sid || ""}|${devId()}|${myName() || "?"}`, priority: 1 }), headers: { "Content-Type": "application/json" } }); if (await quotaCheck(r)) return true; return r.ok; } catch { return false; }
   }
+  // Accusés de réception désactivés (01/12) : ils coûtaient 3 envois sur 4 du quota gratuit de 250/jour.
+  const ACKS_ON = false;
   function ackMine(s) { // côté musicien : la grille ou les paroles du morceau lancé sont affichées
-    if (concertRole() !== "suit" || !s || !CC.last) return;
+    if (!ACKS_ON || concertRole() !== "suit" || !s || !CC.last) return;
     const sid = CC.last.split("|")[0]; if (s.id !== sid || AK.acked === CC.last) return;
     AK.acked = CC.last;
     ackPost("ack", sid).then((ok) => { if (!ok) setTimeout(() => { if (AK.acked === CC.last) AK.acked = null; const c = current(); if (c) ackMine(c); }, 6000); });
   }
   function ackFollowerBeat() {
     clearInterval(AK.beat); AK.beat = null;
-    if (concertRole() !== "suit") return;
+    if (!ACKS_ON || concertRole() !== "suit") return;
     // Un seul « je suis là » en arrivant (au plus toutes les 10 min) ; ensuite seulement un accusé par morceau.
     if (Date.now() - (LS.get("bap-ack-here", 0) || 0) < 600000) return;
     LS.set("bap-ack-here", Date.now());
@@ -3452,13 +3461,13 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   }
   function ackWatch() {
     if (AK.es) { AK.es.close(); AK.es = null; }
-    if (concertRole() !== "chef" || typeof EventSource === "undefined") { renderAcks(); return; }
+    if (!ACKS_ON || concertRole() !== "chef" || typeof EventSource === "undefined") { renderAcks(); return; }
     const es = new EventSource(`${NTFY_URL}${ACK_TOPIC}/sse?since=${Math.floor(Date.now() / 1000) - ACK_ALIVE}`); AK.es = es;
     es.onmessage = (e) => { try { const m = JSON.parse(e.data); if (m.event === "message") { ackApply(m); renderAcks(); } } catch {} };
   }
   function renderAcks() {
     document.getElementById("ccacks")?.remove();
-    if (concertRole() !== "chef") return;
+    if (!ACKS_ON || concertRole() !== "chef") return;
     const pill = document.getElementById("ccpill");
     const float = !pill || !pill.offsetParent; // plein écran : petite pastille dans le coin
     const place = (box) => { if (float) { box.classList.add("float"); document.body.append(box); } else pill.after(box); };
@@ -3719,6 +3728,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   async function cnxRecord(force) {
     if (cnxBusy || !memKey) return;
     if (!force && LS.get("bap-cnx-pub", "") === dayStr()) return; // déjà signalé aujourd’hui : on économise les envois
+    if (!force && isTrusted()) return; // tablettes de la Bande : pas besoin de les compter
     cnxBusy = true;
     try {
       const me = devId(), today = dayStr();
