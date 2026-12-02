@@ -804,7 +804,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // ---------- state ----------
   const S = {
     serverText: "", data: null, dirty: false, readOnly: false, localOnly: false,
-    entered: (() => { try { return sessionStorage.getItem("bap-entered") === "1" || !!localStorage.getItem("bap-trust"); } catch { return false; } })(),
+    entered: (() => { try { return sessionStorage.getItem("bap-entered") === "1"; } catch { return false; } })(),
     editing: false, sel: null, offsets: LS.get("bap-offsets", {}), spells: LS.get("bap-spells", {}),
   };
   const app = document.getElementById("app");
@@ -946,7 +946,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
           const raw = await deriveKey(pw, env.salt, env.iter || 150000);
           const plain = await decryptEnv(env, raw);
           memKey = { salt: env.salt, k: b64e(raw) };
-          if (document.getElementById("pwtrust")?.checked) { setTrust(true); S.entered = true; setTimeout(() => { try { concertConnect(); } catch {} }, 1500); }
+          if (document.getElementById("pwtrust")?.checked) { setTrust(true); setTimeout(() => { try { concertConnect(); } catch {} }, 1500); }
           resolve(plain);
         } catch { err.textContent = "Mot de passe incorrect. Réessayez."; go.disabled = false; inp.select(); }
       });
@@ -3148,7 +3148,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v130";
+  const APP_VER = "grilles-paulo-v131";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
