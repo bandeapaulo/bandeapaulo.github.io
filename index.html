@@ -422,6 +422,17 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .sec .name .times { display: block; font-size: .7em; color: var(--edit, #b25e00); font-style: normal; margin-top: 2px; }
 .loopi { color: var(--accent); font-weight: 700; }
 .lpager .nxt { color: var(--accent); white-space: nowrap; }
+.chainnext { position: fixed; right: 12px; bottom: 12px; z-index: 25; display: flex; flex-direction: column; align-items: flex-end; gap: 1px; padding: 6px 14px; border-radius: 12px; border: 2px solid var(--accent); background: var(--bg, #fff); color: var(--accent); box-shadow: 0 2px 10px rgba(0,0,0,.18); cursor: pointer; font: inherit; }
+.chainnext small { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; opacity: .8; }
+.chainnext b { font-size: 1.15rem; white-space: nowrap; }
+/* structure un peu plus lisible (même place, mêmes couleurs) — tablettes et ordinateurs */
+@media (min-width: 601px) {
+  .song .struct, .song .top .struct { padding: 2px 8px; gap: 3px 8px; }
+  .song .struct .lbl { font-size: .78rem; font-weight: 700; }
+  .song .struct .chip, .song .top .struct .chip { font-size: 1.5rem; min-height: 36px; padding: 0 12px; }
+  .song .struct .grp { font-size: 1.2rem; font-weight: 700; font-style: normal; color: var(--ink); }
+  .song .struct .sep { font-size: 1.5em; }
+}
 .gpexit { font-size: 1rem !important; min-width: 0 !important; border-color: var(--accent); color: var(--accent); }
 .gpexit[hidden], .seg.og[hidden] { display: none; }
 .seg.og button { padding: 0 10px; white-space: nowrap; }
@@ -822,6 +833,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   const hasLyr = (s) => !!(s.lyrics || s.text);
   const canLyr = (s) => !!s.lyrics || s.folder === "Chantés";
   const groupHasLyr = (gn) => songs().some((s) => s.group === gn && s.lyrics);
+  // Morceaux enchaînés (Cahier N 31 › 32 › 33) : en paroles, la page suivante après la fin du morceau mène au
+  // suivant ; en grille, un bouton en bas à droite passe au morceau suivant.
+  const CHAINS = [["s199", "s200", "s201"]];
+  const chainAt = (s, d) => { for (const c of CHAINS) { const i = c.indexOf(s && s.id); if (i >= 0 && c[i + d]) return S.data?.songs.find((x) => x.id === c[i + d]) || null; } return null; };
   const linkFor = (s, v) => (v === "paroles" && canLyr(s) && !s.text ? "p-" : "") + s.id;
   const navList = (s) => (view() === "paroles" ? siblings(s).filter((x) => canLyr(x) || x.text) : siblings(s));
   const goSong = (t) => { location.hash = linkFor(t, view()); };
@@ -1652,7 +1667,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   const LSZ = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8];
   function renderLyrics(s) {
     requestWake();
-    if (renderLyrics.last !== s.id) { renderLyrics.last = s.id; window.scrollTo(0, 0); S.lpi = 0; }
+    if (renderLyrics.last !== s.id) { renderLyrics.last = s.id; window.scrollTo(0, 0); S.lpi = S.lpEnd ? 9999 : 0; S.lpEnd = false; }
     S.lpLast = false;
     const sib = navList(s), i = sib.indexOf(s);
     const prev = sib[i - 1], next = sib[i + 1];
@@ -1844,10 +1859,12 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
       ${shownNotes(s).length ? `<div class="notes ed" id="notesBox">${shownNotes(s).map((n) => `<div class="note${/^attention/i.test(n) ? " warn" : ""}">${esc(n)}</div>`).join("")}${S.editing ? "" : `<button class="more" id="notesMore" hidden>Lire les remarques en entier</button>`}</div>` : ""}
       ${S.editing && o !== 0 ? `<div class="notes"><div class="note">Vous modifiez la grille transposée. <button class="btn" id="bake" style="min-height:34px">Écrire la grille dans cette tonalité</button></div></div>` : ""}
       <div class="stage" id="stage"><div class="cols" id="cols"></div></div>
+      ${!S.editing && chainAt(s, 1) ? `<button class="chainnext" id="chainnext" aria-label="Morceau suivant (enchaîné)"><small>enchaîner</small><b>${esc((chainAt(s, 1).code ? chainAt(s, 1).code + " " : "") + chainAt(s, 1).title)} ›</b></button>` : ""}
       <div class="lpager" id="gpager" hidden><button class="btn" id="gpprev" aria-label="Page précédente">‹</button><span id="gpinfo" aria-live="polite"></span><button class="btn" id="gpnext" aria-label="Page suivante">›</button><button class="btn gpexit" id="gpexit" hidden></button></div>
     </div>`;
 
     const $ = (id) => document.getElementById(id);
+    if ($("chainnext")) $("chainnext").onclick = () => { const n2 = chainAt(s, 1); if (n2) location.hash = n2.id; };
     $("home").onclick = () => { location.hash = ""; };
     $("up").onclick = () => userOff(s, o + 1);
     $("instkey").onclick = () => openInstr();
@@ -1953,14 +1970,15 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   function showPage() {
     const box = document.getElementById("lyr"); if (!box || !S.lp) return;
     box.querySelectorAll(".lpg").forEach((p, i) => { p.hidden = i !== S.lpi; });
-    const last = S.lpi >= S.lp.pages - 1;
+    const last = S.lpi >= S.lp.pages - 1, cx = current(), nx = chainAt(cx, 1), pv = chainAt(cx, -1);
     const fs0 = document.querySelector(".song.lyr.focus"), cs = fs0 && current();
     document.getElementById("lpinfo").innerHTML = cs
       ? (S.lp.pages > 1 ? `<b>${S.lpi + 1}</b> / ${S.lp.pages}${last ? " fin" : ""} · ` : "") + `<span class="lft">${esc(cs.code ? cs.code + " " : "")}${esc(cs.title)}</span>`
       : (S.lp.pages > 1 ? `Page <b>${S.lpi + 1}</b> / ${S.lp.pages}${last ? " · fin" : ""}` : "");
-    document.getElementById("lpprev").disabled = S.lpi === 0;
-    document.getElementById("lpnext").disabled = last;
-    box.querySelector("#ltapl").hidden = S.lpi === 0; box.querySelector("#ltapr").hidden = last;
+    if (last && nx) { const li = document.getElementById("lpinfo"); li.innerHTML += `${li.innerHTML.trim() ? " · e" : "E"}nsuite : <b class="nxt">${esc((nx.code ? nx.code + " " : "") + nx.title)}</b> ›`; }
+    document.getElementById("lpprev").disabled = S.lpi === 0 && !pv;
+    document.getElementById("lpnext").disabled = last && !nx;
+    box.querySelector("#ltapl").hidden = S.lpi === 0 && !pv; box.querySelector("#ltapr").hidden = last && !nx;
   }
   // La pédale, les flèches, le clic et le glissement ne tournent que les pages du morceau.
   // On ne change de morceau qu'en revenant à la liste.
@@ -1969,6 +1987,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     if (document.getElementById("lyr") && S.lp) {
       const n = S.lpi + dir;
       if (n >= 0 && n < S.lp.pages) { S.lpi = n; showPage(); }
+      else if (chainAt(s, dir > 0 ? 1 : -1)) { const t2 = chainAt(s, dir > 0 ? 1 : -1); S.lpEnd = dir < 0; location.hash = (t2.text && !t2.lyrics ? "" : "p-") + t2.id; }
       return;
     }
     if (document.getElementById("stage") && S.gpages && S.gpages.length > 1) {
@@ -2141,7 +2160,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     if (drawGrid.last !== s.id) { drawGrid.last = s.id; S.gpi = 0; S.ghist = []; }
     cols.innerHTML = "";
     const sb = document.querySelector(".savebar");
-    const measure = () => { const W = stage.clientWidth, H = Math.max(120, Math.min(stage.clientHeight, innerHeight - stage.getBoundingClientRect().top - (sb ? sb.offsetHeight : 0) - (pager && !pager.hidden ? pager.offsetHeight + 8 : 0) - 14)) - 4 - shrink; return [W, H]; };
+    const measure = () => { const W = stage.clientWidth, H = Math.max(120, Math.min(stage.clientHeight, innerHeight - stage.getBoundingClientRect().top - (sb ? sb.offsetHeight : 0) - (pager && !pager.hidden ? pager.offsetHeight + 8 : 0) - (document.getElementById("chainnext") ? document.getElementById("chainnext").offsetHeight + 12 : 0) - 14)) - 4 - shrink; return [W, H]; };
     let views = s.sections.map((sec, si) => ({ name: sec.name, si, alts: [], blocks: sec.blocks.map((blk, bi) => blk.map((row, ri) => ({ row, bi, ri }))) }));
     // Hors modification : une partie identique à une autre (ex. Rit = Intro) n’est dessinée qu’une fois, avec les deux noms.
     if (!S.editing) {
@@ -3129,7 +3148,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v128";
+  const APP_VER = "grilles-paulo-v129";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
@@ -3908,7 +3927,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     { k: "concert mode diriger suivre code chef tablettes suit", q: "Comment marche le mode concert ?", a: "Bouton « 🎤 Mode concert » sur la page des groupes. Celui qui dirige ouvre les morceaux : ils s’affichent tout seuls sur les tablettes qui suivent (grille ou paroles), avec la tonalité choisie. N’importe qui peut diriger, avec le code, mais une seule personne à la fois : si quelqu’un dirige déjà, l’appli le signale et propose de prendre la direction à sa place (son appareil passe alors en « Je suis le concert »). Il faut un code pour l’activer : demandez-le au créateur. Pendant un concert, toute modification (grille, tonalité enregistrée) s’applique tout de suite sur toutes les tablettes du concert, sans validation, puis est mise en ligne pour tous. Il faut aussi internet (wifi ou partage de connexion)." },
     { k: "pdf telecharger imprimer impression cadenas bloque", q: "Comment télécharger un PDF ?", a: "Bouton « ⬇ PDF » en haut d’une grille, de paroles ou d’un poème. Un cadenas 🔒 veut dire que le créateur doit d’abord confirmer votre demande (compositions de Didier Demarcq, Guy Ciancia, Galimède) : touchez-le, indiquez votre prénom, le PDF se débloque dès sa confirmation (une fois, 24 h). Certains morceaux ne se téléchargent pas du tout. L’impression depuis le navigateur est désactivée." },
     { k: "plein ecran agrandir grand focus cacher barre", q: "Comment mettre en plein écran ?", a: "Bouton « ⤢ Plein écran » en haut d’une grille, de paroles ou d’un poème. Pour revenir, touchez ⤡ en haut à droite." },
-    { k: "pedale page tourner suivante precedente fleche", q: "Comment tourner les pages ?", a: "Les grilles tiennent toujours sur une seule page : rien à tourner (tablette en portrait conseillée). Pour les paroles longues des chanteurs : la pédale, les flèches du clavier, un toucher sur le bord droit ou gauche de l’écran, ou les boutons ‹ ›. La pédale ne change jamais de morceau, elle tourne seulement les pages." },
+    { k: "pedale page tourner suivante precedente fleche", q: "Comment tourner les pages ?", a: "Les grilles tiennent toujours sur une seule page : rien à tourner (tablette en portrait conseillée). Pour les paroles longues des chanteurs : la pédale, les flèches du clavier, un toucher sur le bord droit ou gauche de l’écran, ou les boutons ‹ ›. La pédale ne change pas de morceau, elle tourne seulement les pages — sauf pour les morceaux enchaînés (Cahier N 31 › 32 › 33) : après la dernière page, elle passe au suivant. En grille, ces morceaux ont un bouton « Enchaîner » en bas à droite." },
     { k: "modifier corriger erreur grille accord case proposer changement valider", q: "Comment corriger une grille ?", a: "Touchez « ✎ Modifier », puis une case pour changer l’accord, ou le titre, les auteurs, la structure… Terminez, puis « Envoyer au créateur » : il valide et la correction arrive sur toutes les tablettes. En attendant, vous la voyez déjà sur votre tablette." },
     { k: "ajouter partie intro rit pont coda final cases nombre lettre", q: "Comment ajouter une partie (Intro, Rit, B…) ?", a: "En mode Modifier, touchez « Infos du morceau » : choisissez le nom de la partie (Intro, la lettre suivante, Rit, Pont, Final, Coda ou un autre nom) et le nombre de cases, puis enregistrez." },
     { k: "break egal arret stop", q: "Que veut dire « Break » ?", a: "« Break » dans une case = arrêt : tout le monde s’arrête sur ce temps." },
