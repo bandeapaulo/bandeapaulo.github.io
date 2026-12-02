@@ -1864,7 +1864,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     </div>`;
 
     const $ = (id) => document.getElementById(id);
-    if ($("chainnext")) $("chainnext").onclick = () => { const n2 = chainAt(s, 1); if (n2) location.hash = n2.id; };
+    if ($("chainnext")) $("chainnext").onclick = () => { const n2 = chainAt(s, 1); if (n2) { S.chainStep = n2.id; location.hash = n2.id; } };
     $("home").onclick = () => { location.hash = ""; };
     $("up").onclick = () => userOff(s, o + 1);
     $("instkey").onclick = () => openInstr();
@@ -1987,7 +1987,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     if (document.getElementById("lyr") && S.lp) {
       const n = S.lpi + dir;
       if (n >= 0 && n < S.lp.pages) { S.lpi = n; showPage(); }
-      else if (chainAt(s, dir > 0 ? 1 : -1)) { const t2 = chainAt(s, dir > 0 ? 1 : -1); S.lpEnd = dir < 0; location.hash = (t2.text && !t2.lyrics ? "" : "p-") + t2.id; }
+      else if (chainAt(s, dir > 0 ? 1 : -1)) { const t2 = chainAt(s, dir > 0 ? 1 : -1); S.lpEnd = dir < 0; S.chainStep = t2.id; location.hash = (t2.text && !t2.lyrics ? "" : "p-") + t2.id; }
       return;
     }
     if (document.getElementById("stage") && S.gpages && S.gpages.length > 1) {
@@ -3148,7 +3148,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v129";
+  const APP_VER = "grilles-paulo-v130";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
@@ -3552,7 +3552,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
       if (bar.classList.contains("home")) bar.prepend(p); else { const h = bar.querySelector("#home, #togroups"); h ? h.after(p) : bar.prepend(p); }
       updatePill();
     }
-    if (role === "chef" && s) concertSend(s);
+    // Morceaux enchaînés : seul le premier est envoyé ; chacun passe lui-même aux suivants pendant qu’on joue
+    // (pas de changement imposé si un musicien n’a pas fini de lire la grille).
+    const chained = s && S.chainStep === s.id; if (s && S.chainStep && S.chainStep !== s.id) S.chainStep = null;
+    if (role === "chef" && s && !chained) concertSend(s);
     if (role === "chef") renderAcks();
     if (role === "suit" && s) ackMine(s);
   }
@@ -3927,7 +3930,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     { k: "concert mode diriger suivre code chef tablettes suit", q: "Comment marche le mode concert ?", a: "Bouton « 🎤 Mode concert » sur la page des groupes. Celui qui dirige ouvre les morceaux : ils s’affichent tout seuls sur les tablettes qui suivent (grille ou paroles), avec la tonalité choisie. N’importe qui peut diriger, avec le code, mais une seule personne à la fois : si quelqu’un dirige déjà, l’appli le signale et propose de prendre la direction à sa place (son appareil passe alors en « Je suis le concert »). Il faut un code pour l’activer : demandez-le au créateur. Pendant un concert, toute modification (grille, tonalité enregistrée) s’applique tout de suite sur toutes les tablettes du concert, sans validation, puis est mise en ligne pour tous. Il faut aussi internet (wifi ou partage de connexion)." },
     { k: "pdf telecharger imprimer impression cadenas bloque", q: "Comment télécharger un PDF ?", a: "Bouton « ⬇ PDF » en haut d’une grille, de paroles ou d’un poème. Un cadenas 🔒 veut dire que le créateur doit d’abord confirmer votre demande (compositions de Didier Demarcq, Guy Ciancia, Galimède) : touchez-le, indiquez votre prénom, le PDF se débloque dès sa confirmation (une fois, 24 h). Certains morceaux ne se téléchargent pas du tout. L’impression depuis le navigateur est désactivée." },
     { k: "plein ecran agrandir grand focus cacher barre", q: "Comment mettre en plein écran ?", a: "Bouton « ⤢ Plein écran » en haut d’une grille, de paroles ou d’un poème. Pour revenir, touchez ⤡ en haut à droite." },
-    { k: "pedale page tourner suivante precedente fleche", q: "Comment tourner les pages ?", a: "Les grilles tiennent toujours sur une seule page : rien à tourner (tablette en portrait conseillée). Pour les paroles longues des chanteurs : la pédale, les flèches du clavier, un toucher sur le bord droit ou gauche de l’écran, ou les boutons ‹ ›. La pédale ne change pas de morceau, elle tourne seulement les pages — sauf pour les morceaux enchaînés (Cahier N 31 › 32 › 33) : après la dernière page, elle passe au suivant. En grille, ces morceaux ont un bouton « Enchaîner » en bas à droite." },
+    { k: "pedale page tourner suivante precedente fleche", q: "Comment tourner les pages ?", a: "Les grilles tiennent toujours sur une seule page : rien à tourner (tablette en portrait conseillée). Pour les paroles longues des chanteurs : la pédale, les flèches du clavier, un toucher sur le bord droit ou gauche de l’écran, ou les boutons ‹ ›. La pédale ne change pas de morceau, elle tourne seulement les pages — sauf pour les morceaux enchaînés (Cahier N 31 › 32 › 33) : après la dernière page, elle passe au suivant. En grille, ces morceaux ont un bouton « Enchaîner » en bas à droite. En mode concert, seul le premier est envoyé par celui qui dirige : chacun passe lui-même aux suivants." },
     { k: "modifier corriger erreur grille accord case proposer changement valider", q: "Comment corriger une grille ?", a: "Touchez « ✎ Modifier », puis une case pour changer l’accord, ou le titre, les auteurs, la structure… Terminez, puis « Envoyer au créateur » : il valide et la correction arrive sur toutes les tablettes. En attendant, vous la voyez déjà sur votre tablette." },
     { k: "ajouter partie intro rit pont coda final cases nombre lettre", q: "Comment ajouter une partie (Intro, Rit, B…) ?", a: "En mode Modifier, touchez « Infos du morceau » : choisissez le nom de la partie (Intro, la lettre suivante, Rit, Pont, Final, Coda ou un autre nom) et le nombre de cases, puis enregistrez." },
     { k: "break egal arret stop", q: "Que veut dire « Break » ?", a: "« Break » dans une case = arrêt : tout le monde s’arrête sur ce temps." },
