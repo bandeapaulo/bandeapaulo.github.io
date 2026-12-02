@@ -3148,7 +3148,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v131";
+  const APP_VER = "grilles-paulo-v132";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
@@ -3234,7 +3234,14 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Celui qui dirige (chef) ouvre un morceau : il est annoncé sur un canal ntfy ; les tablettes qui « suivent »
   // ouvrent automatiquement la grille (musicien·ne·s) ou les paroles (chanteur·euse·s).
   const CONCERT_TOPIC = NTFY_TOPIC + "-concert";
-  const concertRole = () => { const r = LS.get("bap-concert", null); return r === "chef" || r === "suit" ? r : null; };
+  // Le mode concert ne dure que le temps d’une ouverture de l’appli (il survit à un simple rechargement,
+  // pas à la fermeture) : n’importe qui peut reprendre n’importe quelle tablette et choisir à nouveau.
+  const SS = {
+    get: (k, d) => { try { const v = sessionStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set: (k, v) => { try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, JSON.stringify(v)); } catch {} },
+  };
+  try { localStorage.removeItem("bap-concert"); localStorage.removeItem("bap-autofollow"); } catch {}
+  const concertRole = () => { const r = SS.get("bap-concert", null); return r === "chef" || r === "suit" ? r : null; };
   const CC = { es: null, ok: false, sent: null, last: null };
   function openConcert() {
     const role = concertRole(), admin = isAdmin();
@@ -3255,7 +3262,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     const close = () => { wrap.remove(); render(); };
     wrap.querySelector("#ccclose").onclick = close;
     wrap.addEventListener("click", (e) => { if (e.target === wrap) close(); });
-    wrap.querySelector("#ccoff")?.addEventListener("click", () => { if (concertRole() === "chef") chefPost("libre"); else if (ACKS_ON) ackPost("bye"); LS.set("bap-concert", null); LS.set("bap-autofollow", null); concertConnect(); toast("Mode concert terminé."); close(); });
+    wrap.querySelector("#ccoff")?.addEventListener("click", () => { if (concertRole() === "chef") chefPost("libre"); else if (ACKS_ON) ackPost("bye"); SS.set("bap-concert", null); SS.set("bap-autofollow", null); concertConnect(); toast("Mode concert terminé."); close(); });
     wrap.querySelectorAll("[data-cc]").forEach((b) => b.onclick = async () => {
       if (!(await askConcertCode())) return;
       if (b.dataset.cc === "chef") {
@@ -3266,7 +3273,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
           if (!(await chefPost("chef"))) { toast("Pas de connexion : la direction du concert n’a pas pu être prise.", 6000); return; }
         }
       } else if (concertRole() === "chef") chefPost("libre");
-      LS.set("bap-concert", b.dataset.cc); LS.set("bap-autofollow", null); CC.sent = null; if (b.dataset.cc === "chef") LS.set("bap-chef-since", Date.now()); concertConnect();
+      SS.set("bap-concert", b.dataset.cc); SS.set("bap-autofollow", null); CC.sent = null; if (b.dataset.cc === "chef") LS.set("bap-chef-since", Date.now()); concertConnect();
       toast(b.dataset.cc === "chef" ? "Vous dirigez : ouvrez un morceau, il part sur les tablettes." : "Vous suivez le concert : votre tablette changera de morceau toute seule.", 4500);
       close();
     });
@@ -3358,7 +3365,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   }
   function chefDemote(h) {
     if (concertRole() !== "chef") return;
-    LS.set("bap-concert", "suit"); CC.sent = null; if (isTrusted() && h && h.dev) LS.set("bap-autofollow", h.dev); concertConnect();
+    SS.set("bap-concert", "suit"); CC.sent = null; if (isTrusted() && h && h.dev) SS.set("bap-autofollow", h.dev); concertConnect();
     toast(`🎤 ${h && h.name ? h.name : "Quelqu’un d’autre"} dirige maintenant le concert : vous le suivez.`, 7000);
     if (!document.querySelector(".sheet-wrap")) render();
   }
@@ -3372,15 +3379,15 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // « Je suis le concert » ; quand celui qui dirige quitte le mode concert, elles en sortent aussi.
   function autoFollow(h) {
     if (!isTrusted() || !h || h.dev === devId()) return;
-    if (concertRole() === "suit") { if (LS.get("bap-autofollow", null)) LS.set("bap-autofollow", h.dev); return; }
+    if (concertRole() === "suit") { if (SS.get("bap-autofollow", null)) SS.set("bap-autofollow", h.dev); return; }
     if (concertRole() === "chef") return chefDemote(h);
-    LS.set("bap-concert", "suit"); LS.set("bap-autofollow", h.dev); CC.sent = null; concertConnect();
+    SS.set("bap-concert", "suit"); SS.set("bap-autofollow", h.dev); CC.sent = null; concertConnect();
     toast(`🎤 ${h.name || "Quelqu’un"} dirige le concert : cette tablette le suit.`, 6000);
     if (!document.querySelector(".sheet-wrap")) render();
   }
   function autoUnfollow(dev) {
-    if (concertRole() !== "suit" || !dev || LS.get("bap-autofollow", null) !== dev) return;
-    if (ACKS_ON) ackPost("bye"); LS.set("bap-concert", null); LS.set("bap-autofollow", null); concertConnect();
+    if (concertRole() !== "suit" || !dev || SS.get("bap-autofollow", null) !== dev) return;
+    if (ACKS_ON) ackPost("bye"); SS.set("bap-concert", null); SS.set("bap-autofollow", null); concertConnect();
     toast("🎤 Fin du concert.", 4000);
     if (!document.querySelector(".sheet-wrap")) render();
   }
