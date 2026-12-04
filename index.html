@@ -578,6 +578,10 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .welcome .hero { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: clamp(10px, 3vw, 28px); width: 100%; }
 .welcome .hero .logo { width: min(34vw, 27vh, 240px); }
 .welcome .hero .logo.gerard { width: min(40vw, 30vh, 290px); }
+/* dessin de Gérard en grand au-dessus, les chiffres juste en dessous */
+.welcome .hero.top { display: flex; flex-direction: column; align-items: center; gap: clamp(6px, 1.5vh, 14px); }
+.welcome .hero.top .logo.gerard { width: min(62vw, 38vh, 420px); }
+.welcome .hero.top .stats { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 8vw, 70px); width: 100%; }
 .welcome:has(.hero) { gap: clamp(10px, 2.4vh, 28px); }
 .welcome:has(.hero) blockquote { padding: clamp(10px, 2vh, 24px) 8px; font-size: clamp(1.05rem, min(3vw, 2.5vh), 1.6rem); }
 .welcome:has(.hero) .tally { margin: 0; }
@@ -1088,7 +1092,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
     const logo = `<img class="logo gerard" src="gerard.png" alt="Gérard, fondateur de la Bande à Paulo" width="720" height="720">`;
     if (!pieces && !poems) return logo;
     const stat = (n, w, side) => `<div class="stat ${side}"><b>${n}</b><span>${w}${n > 1 ? (w === "morceau" ? "x" : "s") : ""}</span></div>`;
-    return `<div class="hero">${stat(pieces, "morceau", "l")}${logo}${stat(poems, "poème", "r")}</div>`;
+    return `<div class="hero top">${logo}<div class="stats">${stat(pieces, "morceau", "l")}${stat(poems, "poème", "r")}</div></div>`;
   }
   function renderWelcome() {
     releaseWake();
@@ -3154,7 +3158,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v135";
+  const APP_VER = "grilles-paulo-v136";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
