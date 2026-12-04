@@ -86,6 +86,10 @@
 @font-face { font-family: "MuseJazz Text"; src: url("musejazz.woff") format("woff"); font-display: swap; }
 /* « Merci Paulo ! » écrit à la main — Homemade Apple (Font Diner, licence Apache 2.0 : homemade-apple-LICENSE.txt) */
 @font-face { font-family: "Homemade Apple"; src: url("homemade-apple.woff") format("woff"); font-display: swap; }
+/* Page d’accueil : Playfair Display (licence OFL : playfair-OFL.txt) */
+@font-face { font-family: "Playfair"; src: url("playfair-700.woff") format("woff"); font-weight: 700; font-style: normal; font-display: swap; }
+@font-face { font-family: "Playfair"; src: url("playfair-700i.woff") format("woff"); font-weight: 700; font-style: italic; font-display: swap; }
+@font-face { font-family: "Playfair"; src: url("playfair-400i.woff") format("woff"); font-weight: 400; font-style: italic; font-display: swap; }
 
 /* Layout: one song = one screen; the chord grid is sized by script to fill what the header leaves. */
 :root {
@@ -581,7 +585,14 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 /* dessin de Gérard en grand au-dessus, les chiffres juste en dessous */
 .welcome .hero.top { display: flex; flex-direction: column; align-items: center; gap: clamp(6px, 1.5vh, 14px); }
 .welcome .hero.top .logo.gerard { width: min(62vw, 38vh, 420px); }
-.welcome .hero.top .stats { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(28px, 8vw, 70px); width: 100%; }
+.welcome .hero.top .stats { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(90px, 24vw, 220px); width: 100%; }
+/* À l’encre, pour aller avec le dessin de Gérard */
+html body .welcome h1, html body .welcome .hero .stat b { font-family: "Playfair", Georgia, serif; color: #1b1b1b; }
+html body .welcome h1 { font-style: italic; font-weight: 700; }
+html body .welcome .hero .stat b { font-style: normal; font-weight: 700; }
+html body .welcome .hero .stat span { font-family: "Playfair", Georgia, serif; font-weight: 400; font-style: italic; color: #444; }
+html body .welcome blockquote b, html body .welcome .tally b { color: #1b1b1b; }
+html body .welcome hr, html body .welcome blockquote { border-color: #1b1b1b; }
 .welcome:has(.hero) { gap: clamp(10px, 2.4vh, 28px); }
 .welcome:has(.hero) blockquote { padding: clamp(10px, 2vh, 24px) 8px; font-size: clamp(1.05rem, min(3vw, 2.5vh), 1.6rem); }
 .welcome:has(.hero) .tally { margin: 0; }
@@ -3158,7 +3169,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v136";
+  const APP_VER = "grilles-paulo-v137";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
