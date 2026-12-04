@@ -572,6 +572,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .cahbar .spacer { flex: 1; }
 .welcome .tally { margin: -12px 0 0; padding: 10px 22px; font-size: 1.25rem; font-weight: 600; color: var(--title); background: var(--tint); border-radius: 999px; font-variant-numeric: tabular-nums; }
 .welcome .tally { background: none; padding: 0; }
+.welcome #enter { font-family: "Homemade Apple", cursive; font-weight: 400; font-size: 1.3rem; letter-spacing: 0; padding: 14px 30px 10px; line-height: 1.7; }
 .welcome .tally b { font-family: "Homemade Apple", cursive; font-size: 2.1rem; font-weight: 400; font-style: normal; display: inline-block; transform: rotate(-4deg); line-height: 1.6; }
 .welcome .hero { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: clamp(10px, 3vw, 28px); width: 100%; }
 .welcome .hero .logo { width: min(34vw, 27vh, 240px); }
@@ -3151,7 +3152,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v133";
+  const APP_VER = "grilles-paulo-v134";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
