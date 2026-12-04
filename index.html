@@ -84,6 +84,8 @@
 <style>
 /* Police « jazz » manuscrite des grilles (MuseJazz Text, licence SIL OFL — voir musejazz-OFL.txt) */
 @font-face { font-family: "MuseJazz Text"; src: url("musejazz.woff") format("woff"); font-display: swap; }
+/* « Merci Paulo ! » écrit à la main — Homemade Apple (Font Diner, licence Apache 2.0 : homemade-apple-LICENSE.txt) */
+@font-face { font-family: "Homemade Apple"; src: url("homemade-apple.woff") format("woff"); font-display: swap; }
 
 /* Layout: one song = one screen; the chord grid is sized by script to fill what the header leaves. */
 :root {
@@ -569,7 +571,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 }
 .cahbar .spacer { flex: 1; }
 .welcome .tally { margin: -12px 0 0; padding: 10px 22px; font-size: 1.25rem; font-weight: 600; color: var(--title); background: var(--tint); border-radius: 999px; font-variant-numeric: tabular-nums; }
-.welcome .tally b { font-style: italic; }
+.welcome .tally { background: none; padding: 0; }
+.welcome .tally b { font-family: "Homemade Apple", cursive; font-size: 2.1rem; font-weight: 400; font-style: normal; display: inline-block; transform: rotate(-4deg); line-height: 1.6; }
 .welcome .hero { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: clamp(10px, 3vw, 28px); width: 100%; }
 .welcome .hero .logo { width: min(34vw, 27vh, 240px); }
 .welcome:has(.hero) { gap: clamp(10px, 2.4vh, 28px); }
@@ -3148,7 +3151,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v132";
+  const APP_VER = "grilles-paulo-v133";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
