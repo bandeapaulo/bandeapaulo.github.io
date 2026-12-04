@@ -3,8 +3,8 @@
 //   en 3,5 s (salle sans réseau, wifi capricieux), on sert tout de suite la copie enregistrée.
 // • Icônes, logo, polices : copie enregistrée d'abord.
 // • La vidéo de présentation n'est pas gardée (trop lourde) : elle demande internet.
-const CACHE = "grilles-paulo-v134";
-const CORE = ["./", "index.html", "songs.json", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "logo.png", "musejazz.woff", "homemade-apple.woff"];
+const CACHE = "grilles-paulo-v135";
+const CORE = ["./", "index.html", "songs.json", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "logo.png", "musejazz.woff", "homemade-apple.woff", "gerard.png"];
 const WAIT = 3500;
 
 self.addEventListener("install", (e) => {
