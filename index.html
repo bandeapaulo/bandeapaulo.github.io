@@ -204,6 +204,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .stop { font-family: var(--font-ui); font-style: normal; font-weight: 800; font-size: .5em; letter-spacing: .01em; color: var(--ink); white-space: nowrap; }
 /* grille allégée : barres de mesure seulement, accords plus grands */
 .light .cell { border: 0; margin: 0; background: transparent; font-style: normal; font-family: "MuseJazz Text", var(--font-chord); font-weight: 400; }
+.light .cell.dbl { box-sizing: border-box; }
 .light .sec .name { font-family: "MuseJazz Text", var(--font-chord); font-weight: 400; }
 /* chiffrage de mesure : sur la barre de mesure où il change (comme sur les fiches), et sous le nom de la partie */
 .cell .tsig { position: absolute; top: 0; left: 0; transform: translate(-50%, -20%); z-index: 2; padding: 0 .2em; line-height: 1.05; background: var(--bg); color: var(--accent); font-family: var(--font-ui); font-weight: 800; font-style: normal; border-radius: 4px; white-space: nowrap; }
@@ -2272,9 +2273,11 @@ html body .welcome hr, html body .welcome blockquote { border-color: #1b1b1b; }
           const bars = onePage ? `${blank && prevBlank ? "" : (ci === 0 && bix === 0 && rix === 0 && !sec.cont ? " bl dbl" : " bl")}${!blank && ci0 === row.length - 1 ? " br" : ""}` : "";
           const ck = `${bi}.${ri}.${ci}`, cB = beatsPerBar(mm[ck]);
           cellEm.B = cB;
-          const cfs = onePage && !blank ? Math.min(fs, (L.cw * 0.86) / (cellEm(show(s, ch)) * 1.04 * sx)) : fs;
+          // première case d'une partie : on retire la place de la double barre, pour que l'accord ne la touche pas
+          const dblW = onePage && bars.includes("dbl") ? Math.max(5, L.cw * 0.05) : 0;
+          const cfs = onePage && !blank ? Math.min(fs, ((L.cw - dblW) * 0.86) / (cellEm(show(s, ch)) * 1.04 * sx)) : fs;
           const tmark = tsig[ck] ? `<span class="tsig" style="font-size:${Math.max(11, fs * 0.3)}px">${esc(tsig[ck])}</span>` : "";
-          return `<div class="cell${blank ? " blank" : ""}${ch && ch.includes("/") ? " split" : ""}${sel ? " sel" : ""}${bars}" data-pos="${si},${bi},${ri},${ci}" style="width:${L.cw}px;height:${L.rowh}px;font-size:${cfs}px"${S.editing ? ' role="button" tabindex="0"' : ""}>${tmark}${blank ? "" : onePage ? cellLight(show(s, ch), cB) : cellInner(show(s, ch))}</div>`;
+          return `<div class="cell${blank ? " blank" : ""}${ch && ch.includes("/") ? " split" : ""}${sel ? " sel" : ""}${bars}" data-pos="${si},${bi},${ri},${ci}" style="width:${L.cw}px;height:${L.rowh}px;font-size:${cfs}px${dblW ? `;padding-left:${dblW}px` : ""}"${S.editing ? ' role="button" tabindex="0"' : ""}>${tmark}${blank ? "" : onePage ? cellLight(show(s, ch), cB) : cellInner(show(s, ch))}</div>`;
         }).join("")}</div>`).join("")}</div>`).join("")}</div>
       </div>`;
     }).join("")}</div>`).join("");
@@ -3173,7 +3176,7 @@ html body .welcome hr, html body .welcome blockquote { border-color: #1b1b1b; }
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v140";
+  const APP_VER = "grilles-paulo-v141";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
