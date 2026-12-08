@@ -172,6 +172,8 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 
 .stage { flex: 1; min-height: 160px; position: relative; }
 .cols { position: absolute; inset: 0; display: flex; justify-content: center; }
+.cols > .col { position: relative; }
+.cols > .col + .col::before { content: ""; position: absolute; top: 0; bottom: 0; left: calc(var(--cg, 24px) / -2); border-left: 2px solid #9aa3b5; }
 .col { display: flex; flex-direction: column; }
 .sec { display: flex; }
 .sec.flash .blocks { animation: flash 1s ease-out; }
@@ -2087,7 +2089,8 @@ html body .welcome hr, html body .welcome blockquote { border-color: #1b1b1b; }
     const lead = nLead && nLead < items.length && fitGrid.light ? height(items.slice(0, nLead)) + SG : 0;
     const padOf = (k) => (lead && k > nLead && items[k].first ? lead : 0);
     if (items.length > 1) {
-      const gap = fitGrid.light ? Math.max(10, W * 0.025) : Math.max(16, W * 0.035);
+      // espace entre colonnes un peu plus large, avec un trait vertical au milieu pour bien séparer les parties
+      const gap = fitGrid.light ? Math.max(24, W * 0.05) : Math.max(24, W * 0.045);
       let best = null;
       for (let k = 1; k < items.length; k++) {
         const mx = Math.max(height(items.slice(0, k)), padOf(k) + height(items.slice(k)));
@@ -2253,7 +2256,7 @@ html body .welcome hr, html body .welcome blockquote { border-color: #1b1b1b; }
       its.forEach((it) => { const last = out[out.length - 1]; if (last && last.v === it.v && !it.first) last.blocks.push(it.blk); else out.push({ v: it.v, name: it.v.name, si: it.v.si, cont: !it.first, blocks: [it.blk] }); });
       return out;
     });
-    cols.style.gap = (L.gap || 0) + "px";
+    cols.style.gap = (L.gap || 0) + "px"; cols.style.setProperty("--cg", (L.gap || 0) + "px");
     cols.innerHTML = groups.map((secs, gi) => `<div class="col"${L.pads && L.pads[gi] ? ` style="padding-top:${L.pads[gi] * L.rowh}px"` : ""}>${secs.map((sec) => {
       const si = sec.si;
       const alts = sec.cont ? [] : sec.v.alts || [];
@@ -3169,7 +3172,7 @@ html body .welcome hr, html body .welcome blockquote { border-color: #1b1b1b; }
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v138";
+  const APP_VER = "grilles-paulo-v139";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
