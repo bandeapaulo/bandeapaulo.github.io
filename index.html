@@ -179,6 +179,7 @@ button:focus-visible, input:focus-visible { outline: 3px solid var(--accent); ou
 .sec.flash .blocks { animation: flash 1s ease-out; }
 @keyframes flash { 0% { box-shadow: 0 0 0 6px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 .sec .name { font-family: var(--font-chord); font-weight: 700; font-style: italic; color: var(--accent); line-height: 1; padding-top: .25em; }
+.cols .sec .name { text-align: right; box-sizing: border-box; flex: none; } /* lettre rapprochée de la grille, avec un espace net */
 .blocks { display: flex; flex-direction: column; }
 .row { display: flex; }
 .cell { position: relative; border: 1.5px solid var(--line); margin: 0 -1.5px -1.5px 0; display: flex; align-items: center; justify-content: center; background: var(--surface); font-family: var(--font-chord); font-weight: 700; font-style: italic; color: var(--ink); padding: 0; box-sizing: border-box; }
@@ -2263,7 +2264,7 @@ html body .welcome hr, html body .welcome blockquote { border-color: #1b1b1b; }
       const ssec = s.sections[si], mm = meterMap(s, ssec), tsig = ssec.tsig || {};
       const secMeter = !sec.cont && mixedMeters(s) ? (ssec.meter || (s.meter || "").split(/\s*(?:·|et|puis|,)\s*/)[0]) : "";
       return `<div class="sec${sec.cont ? " cont" : ""}" data-si="${si}" data-sis="${[si].concat(alts.map((a) => a.si)).join(",")}" data-name="${esc(sec.name.toLowerCase())}" style="margin-bottom:${L.rowh * SG}px">
-        <div class="name${S.editing ? " ed" : ""}" style="width:${labelw}px;font-size:${(() => { const n = Math.max(sec.name.length, ...alts.map((a) => a.name.length + 2)); return Math.min(fs * 0.9, n > 2 ? labelw * 1.7 / n : labelw * 0.7); })()}px">${esc(sec.name)}${alts.map((a) => `<span class="alt">= ${esc(a.name)}</span>`).join("")}${secMeter ? `<span class="smeter">${esc(secMeter)}</span>` : ""}${sec.v.times > 1 && !sec.cont ? `<span class="times">×${sec.v.times}</span>` : ""}</div>
+        <div class="name${S.editing ? " ed" : ""}" style="width:${labelw}px;padding-right:${Math.max(sec.name.length, ...alts.map((a) => a.name.length + 2)) > 2 ? 4 : Math.max(14, labelw * 0.32)}px;font-size:${(() => { const n = Math.max(sec.name.length, ...alts.map((a) => a.name.length + 2)); return Math.min(fs * 0.9, n > 2 ? labelw * 1.7 / n : labelw * 0.7); })()}px">${esc(sec.name)}${alts.map((a) => `<span class="alt">= ${esc(a.name)}</span>`).join("")}${secMeter ? `<span class="smeter">${esc(secMeter)}</span>` : ""}${sec.v.times > 1 && !sec.cont ? `<span class="times">×${sec.v.times}</span>` : ""}</div>
         <div class="blocks" style="gap:${L.rowh * BG}px">${sec.blocks.map((blk, bix) => `<div class="blk">${blk.map(({ row, bi, ri, c0 = 0, h2 }, rix) => `<div class="row"${h2 ? ` style="margin-bottom:${L.rowh * HG}px"` : ""}>${row.map((ch, ci0) => {
           const ci = ci0 + c0;
           const sel = S.sel && S.sel.join() === [si, bi, ri, ci].join();
@@ -3172,7 +3173,7 @@ html body .welcome hr, html body .welcome blockquote { border-color: #1b1b1b; }
   // Les tablettes vérifient régulièrement s’il y a une nouvelle version en ligne.
   // Version du code de l’appli (identique au nom du cache dans sw.js). Si le site a une version plus récente,
   // on recharge la page : sinon une appli restée ouverte afficherait les nouvelles grilles avec l’ancien code.
-  const APP_VER = "grilles-paulo-v139";
+  const APP_VER = "grilles-paulo-v140";
   async function checkCode() {
     try {
       const sw = await (await fetch("sw.js?v=" + Date.now(), { cache: "no-store" })).text();
